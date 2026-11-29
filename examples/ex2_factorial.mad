@@ -1,0 +1,13 @@
+"Example 2: factorial via a procedure"
+"fact(n) returns n! using ordinary (here, Python int) arithmetic."
+
+      read: n
+      A = fact(n)
+      print by "x! = x": n, A
+      stop 0
+
+(... fact(k)
+     P = 1
+     for j = 1 to k
+         P = P * j
+     fact(k) = P ...)

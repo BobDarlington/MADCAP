@@ -1,0 +1,44 @@
+#!/usr/bin/env python3
+"""Verify the interpreter produces the mathematically-correct output."""
+import io, sys, math
+import madcap
+
+def run(path, inp=""):
+    buf = io.StringIO()
+    src = open(path).read()
+    madcap.run_source(src, inp, out=buf)
+    return buf.getvalue()
+
+def check(name, got, expected):
+    ok = got == expected
+    print(f"[{'PASS' if ok else 'FAIL'}] {name}")
+    if not ok:
+        print(f"   expected: {expected!r}")
+        print(f"   got:      {got!r}")
+    return ok
+
+all_ok = True
+
+# ex1: sums of 1+2+3=6 and 10.5+0.25+0.25+1.0=12
+out = run("examples/ex1_sum.mad", "3 1.0 2.0 3.0  4 10.5 0.25 0.25 1.0")
+all_ok &= check("ex1 array sum", out, "sum = + 6.00000\nsum = +12.00000\n")
+
+# ex2: 5! = 120
+out = run("examples/ex2_factorial.mad", "5")
+all_ok &= check("ex2 factorial", out, "5! = 120\n")
+# extra: 7! = 5040
+out = run("examples/ex2_factorial.mad", "7")
+all_ok &= check("ex2 factorial(7)", out, "7! = 5040\n")
+
+# ex3: Newton sqrt(2); check the printed value matches math.sqrt(2) to 6 dp
+out = run("examples/ex3_newton.mad").strip()
+val = float(out)
+all_ok &= check("ex3 newton sqrt(2) within 1e-6", abs(val - math.sqrt(2)) < 1e-6, True)
+
+# ex4: union + membership
+out = run("examples/ex4_sets.mad")
+all_ok &= check("ex4 word-sets", out, "4 is present\n{0, 2, 3, 4, 5, 7}\n")
+
+print()
+print("ALL PASS" if all_ok else "SOME FAILED")
+sys.exit(0 if all_ok else 1)

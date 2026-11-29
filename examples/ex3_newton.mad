@@ -1,0 +1,10 @@
+"Example 3: Newton iteration with (linearized) displayed division"
+"Solve x^2 = C by  x <- x - (x^2 - C)/(2 x), looping until close."
+"The manual writes the quotient stacked; here it is the linear form (x^2 - C)/(2*x)."
+
+      C = 2.0
+      x = 1.0
+#200  until |x^2 - C| < 0.000001
+          x = x - (x^2 - C)/(2*x)
+      print: x
+      stop 0

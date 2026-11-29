@@ -1,0 +1,10 @@
+"Example 4: word-set manipulation"
+"Build two sets, union them, test membership, print the result."
+
+      A = {3,4,5}
+      B = {0,2,7}
+      S = A + B
+      if 4 in S
+          print: "4 is present"
+      print: S
+      stop 0
