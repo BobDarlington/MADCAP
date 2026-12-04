@@ -2,8 +2,7 @@
 
 A small interpreter for a subset of **MADCAP** — the Los Alamos MANIAC II
 language (MADCAP V, 1966 manual). **MANIAC** stands for *Mathematical
-Analyzer, Numerical Integrator, and Computer* (MANIAC II is literally
-"…and Computer, Model II" in the period documentation), the Los Alamos computer
+Analyzer, Numerical Integrator, and Computer, Model II*, the Los Alamos computer
 MADCAP was written for; MANIAC II (1957) was the successor to the original
 MANIAC of 1952. The interpreter runs a range of example programs — four core
 examples plus several transcribed from the original papers — and produces their
