@@ -39,6 +39,10 @@ all_ok &= check("ex3 newton sqrt(2) within 1e-6", abs(val - math.sqrt(2)) < 1e-6
 out = run("examples/ex4_sets.mad")
 all_ok &= check("ex4 word-sets", out, "4 is present\n{0, 2, 3, 4, 5, 7}\n")
 
+# ex7: Wells (p.35) sum of squares -> y = 100.0
+out = run("examples/ex7_sum_of_squares.mad")
+all_ok &= check("ex7 sum of squares", out.strip(), "y = +100.0")
+
 # ex6: Figure 1 (page 35) partition program, corrected (P_0=1 + sign).
 # Exercises the comma-list `for`, unbounded `for k`, `loop back` inside an
 # `if`, `go to` into a nested label, `->` assignment, and named formats.

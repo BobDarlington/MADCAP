@@ -1,0 +1,15 @@
+"Wells 1963 (p.35), linearized: y = a + SUM(i=1..100) |a_i - b_i|^2"
+"Original uses the internal 'exp'/'ind' notation and a MADCAP-introduced name"
+"(SUM 1); here that is a plain accumulator S. Test data: a_i=i, b_i=i-1, so"
+"every |a_i - b_i| = 1 and the sum is 100."
+subscript range a_1 to 100, b_1 to 100
+for i = 1 to 100
+    i -> a_i
+    i - 1 -> b_i
+a = 0.0
+S = 0.0
+for i = 1 to 100
+    S + |a_i - b_i|^2 -> S
+y = a + S
+print by "y = +xxx.x": y
+stop 0
