@@ -1,8 +1,13 @@
 # MADCAP interpreter (Python)
 
 A small interpreter for a subset of **MADCAP** — the Los Alamos MANIAC II
-language (MADCAP V, 1966 manual). It runs the four example programs and
-produces their correct, expected output.
+language (MADCAP V, 1966 manual). **MANIAC** stands for *Mathematical
+Analyzer, Numerical Integrator, and Computer* (MANIAC II is literally
+"…and Computer, Model II" in the period documentation), the Los Alamos computer
+MADCAP was written for; MANIAC II (1957) was the successor to the original
+MANIAC of 1952. The interpreter runs a range of example programs — four core
+examples plus several transcribed from the original papers — and produces their
+correct, expected output.
 
 ## Why a "markup" form instead of the real syntax
 
@@ -55,7 +60,7 @@ python madcap.py examples/ex1_sum.mad --input examples/ex1_sum.in
 python madcap.py examples/ex2_factorial.mad --input-string "5"
 python madcap.py examples/ex3_newton.mad
 python madcap.py examples/ex4_sets.mad
-python test_examples.py          # runs all four and checks the results
+python test_examples.py          # runs the example programs and checks the results
 
 python frontend.py               # demo of the 2-D formula front end
 python test_frontend.py          # checks the front end + end-to-end path
@@ -149,6 +154,20 @@ the program (the manual's "read at end" behaviour).
    → `1.414213562`
 4. **ex4_sets** — word-set union and membership.
    → `4 is present` / `{0, 2, 3, 4, 5, 7}`
+
+These four are the core set. Several more are transcribed from the original
+papers (detailed in the sections below and in `CORPUS.md`):
+
+5. **ex5_displayed** — the page-33 formula `φ = (R² − 1)/Aᵢ + 3a`, entered as a
+   2-D displayed formula and run through the front end. → `phi = + 16.50000`
+6. **ex6_fig1_partitions** — Wells's Figure 1 partition program (corrected).
+   → `1, 2, 3, 5, 7, 11, 15, 22, 30, 42, …`
+7. **ex7_sum_of_squares** — Wells's source-to-source loop example. → `y = +100.0`
+8. **appendixI_run** — the 1966 manual's Z*-factor coefficient program; prints
+   the full 10×7 coefficient table (70 lines). See the Appendix I section below.
+
+(`fig1_as_printed.mad` and `appendixI_zfactor.mad` are faithful reference
+transcriptions, discussed in their own sections.)
 
 ## What is and isn't implemented
 
