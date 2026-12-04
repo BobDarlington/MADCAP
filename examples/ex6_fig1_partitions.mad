@@ -1,0 +1,19 @@
+"Figure 1 corrected: P_0 = 1 and the alternating pentagonal sign (-1)^(k+1)."
+subscript range P_0 to 200
+P_0 = 1
+#1 for n = 1, 2, ..., 15
+    P_n = 0
+#2  for k = 1 to infinity
+        s = (-1)^(k+1)
+        j_1 = n - (3*k^2 - k)/2
+        j_2 = n - (3*k^2 + k)/2
+        if j_2 >= 0,
+            P_n + s*P_(j_2) -> P_n
+        if j_1 >= 0,
+            P_n + s*P_(j_1) -> P_n
+            loop back
+        go to #3
+    format 1|p(+DD) = +DDDD
+#3  Print using format 1|n, P_n
+Stop 1
+The end

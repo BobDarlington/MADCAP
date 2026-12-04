@@ -1,0 +1,18 @@
+"Figure 1 (page 35) - unrestricted partitions, transcribed exactly as printed."
+subscript range P_0 to 200
+P_0 = 0
+#1 for n = 1, 2, ..., 200
+    P_n = 0
+#2  for k = 1 to infinity
+        j_1 = n - (3*k^2 - k)/2
+        j_2 = n - (3*k^2 + k)/2
+        if j_2 >= 0,
+            P_n + P_(j_2) -> P_n
+        if j_1 >= 0,
+            P_n + P_(j_1) -> P_n
+            loop back
+        go to #3
+    format 1|, ,n =+DDD,P=+DDDDDDDDDDDDDD
+#3  Print using format 1|n, P_n
+Stop 1
+The end

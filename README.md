@@ -153,20 +153,36 @@ the program (the manual's "read at end" behaviour).
 ## What is and isn't implemented
 
 **Implemented:** real + integer + word-set values; `+ - * / ^`, abs/cardinality
-`|…|`, set union/intersection/difference and membership; assignment and
-multi-target assignment; `#` labels and `go to`; `for … to`, `while`, `until`,
-`if`/`unless`, `exit from loop`, `loop back`; `read`/`print`/`print by "fmt"`
-with `for`-quantified I/O lists; procedures with transitory arguments and a
-result line; a handful of library functions (`sqrt`, `exp`, `log`, `sin`, …);
-and the manual's numeric format fields (`x d m`, sign, decimal point).
+`|…|`, set union/intersection/difference and membership; `=` assignment, `→`
+(`->`) assignment with the sides swapped, and multi-target assignment; `#`
+labels and `go to`, including **`go to` into a label nested inside an enclosing
+block**; `for V = a to b`, `for V = a to infinity` (unbounded), and the
+`for V = t1, t2, …, E` comma-list form (step inferred from the first two
+terms); `while`, `until`, `if`/`unless`, `exit from loop`, `loop back`;
+`read`/`print`/`print by "fmt"` with `for`-quantified I/O lists; **named formats
+(`format N| …`) and `Print using format N| …`**; procedures with transitory
+arguments and a result line; a handful of library functions (`sqrt`, `exp`,
+`log`, `sin`, …); the manual's numeric format fields (`x d m D`, sign, decimal
+point); and **case-insensitive keywords** (`Stop`, `Print`, `The end`, … as the
+manual allows).
 
 **Not yet implemented** (documented in the language reference, straightforward
 to add): the full number-type system (precise/complex/string/set-with-ranges/
 label), number-type declarations and conversions, `with`-nested iteration,
-procedure *stationary* arguments, variable transfer of control, the complete
-format language (hex/oct/bin fields, repeats, scientific I/O), and the MANIAC
-device I/O (tape/disk/plotter). This is a faithful core, not the whole 1966
-language.
+procedure *stationary* arguments, the complete format language (hex/oct/bin
+fields, repeats, scientific I/O), and the MANIAC device I/O (tape/disk/plotter).
+This is a faithful core, not the whole 1966 language.
+
+### Figure 1 (Wells 1963, p. 35): the partition program
+
+The paper's complete example — computing the number of unrestricted partitions
+`Pₙ` via Euler's pentagonal recurrence — now runs. `examples/fig1_as_printed.mad`
+is a faithful transcription; it executes correctly but prints all zeros, because
+the figure as printed has `P₀ = 0` and only *adds* terms (the alternating
+pentagonal sign isn't shown). `examples/ex6_fig1_partitions.mad` is the corrected
+version (`P₀ = 1` and the `(−1)^{k+1}` sign); it reproduces the known partition
+numbers `1, 2, 3, 5, 7, 11, 15, 22, 30, 42, …` and is checked in
+`test_examples.py`. Between them they exercise every feature listed above.
 
 See `MADCAP_language_reference.md` (in the parent folder) for the full
 language description this interpreter is based on.

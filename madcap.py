@@ -82,6 +82,7 @@ TOKEN_RE = re.compile(r"""
     | (?P<NUMBER>\d+\.\d+|\.\d+|\d+)
     | (?P<STRING>"[^"]*")
     | (?P<LABEL>\#\d+)
+    | (?P<ARROW>->)
     | (?P<LE><=) | (?P<GE>>=) | (?P<NE>!=|/=)
     | (?P<NAME>[A-Za-z][A-Za-z0-9]*)
     | (?P<OP>[_^+\-*/=<>|{}(),:~])
@@ -385,9 +386,10 @@ def parse_condition(toks):
 # Parser: statements  (indentation-structured)
 # --------------------------------------------------------------------------
 class Program:
-    def __init__(self, stmts, procs):
+    def __init__(self, stmts, procs, formats=None):
         self.stmts = stmts
         self.procs = procs
+        self.formats = formats or {}
 
 
 def split_top(toks, kind_val):
@@ -403,15 +405,45 @@ def split_top(toks, kind_val):
     return toks, None
 
 
+def split_arrow(toks):
+    """Split at the first top-level ARROW ('->') token -> (left, right)."""
+    depth = 0
+    for i, t in enumerate(toks):
+        if t.kind == "OP" and t.val in "({":
+            depth += 1
+        elif t.kind == "OP" and t.val in ")}":
+            depth -= 1
+        elif depth == 0 and t.kind == "ARROW":
+            return toks[:i], toks[i + 1:]
+    return toks, None
+
+
+def split_commas(toks):
+    """Split a token list at top-level (depth-0) commas."""
+    parts = [[]]
+    depth = 0
+    for t in toks:
+        if t.kind == "OP" and t.val in "({":
+            depth += 1
+        elif t.kind == "OP" and t.val in ")}":
+            depth -= 1
+        if depth == 0 and t.kind == "OP" and t.val == ",":
+            parts.append([])
+        else:
+            parts[-1].append(t)
+    return [p for p in parts if p]
+
+
 class Parser:
     def __init__(self, lines):
         self.lines = lines
         self.i = 0
         self.procs = {}
+        self.formats = {}        # format number -> format string
 
     def parse_program(self):
         stmts = self.parse_block(0)
-        return Program(stmts, self.procs)
+        return Program(stmts, self.procs, self.formats)
 
     def parse_block(self, min_indent):
         block = []
@@ -494,7 +526,28 @@ class Parser:
     def parse_statement(self, ln):
         toks = ln.toks
         first = toks[0]
-        kw = first.val if first.kind == "NAME" else None
+        # keywords may be capitalized (manual §2.3): match case-insensitively
+        kw = first.val.lower() if first.kind == "NAME" else None
+
+        # raw-text statements handled before tokenized parsing ----------
+        raw = ln.raw.strip()
+        low = raw.lower()
+        if low.startswith("format ") and "|" in raw:
+            m = re.match(r"format\s+(\d+)\s*\|(.*)$", raw, re.S)
+            if m:
+                self.formats[int(m.group(1))] = m.group(2)
+                s = Stmt("noop"); s.label = ln.label
+                return s
+        if low.startswith("print using format"):
+            m = re.match(r"print using format\s+(\d+)\s*\|(.*)$", raw, re.I | re.S)
+            if m:
+                s = Stmt("print", fmt=None, fmt_ref=int(m.group(1)),
+                         items=self.parse_io_items(tokenize(m.group(2))))
+                s.label = ln.label
+                return s
+        if low == "the end":
+            s = Stmt("noop"); s.label = ln.label
+            return s
 
         def attach_block_or_inline(stmt, rest):
             # rest = tokens after the control keyword's ':' (inline body) or None
@@ -549,14 +602,18 @@ class Parser:
         return self.parse_simple(toks)
 
     def parse_quant(self, toks):
-        # V = a to b     (the only quantifier form the examples use)
+        """Quantifier forms (all return (var, start, end, step); end or step
+        may be None):
+            V = a to b              -> (V, a, b, None)
+            V = a to infinity       -> (V, a, None, None)      unbounded
+            V = t1, t2, ..., E      -> (V, t1, E, t2 - t1)     stepped
+        """
         p = EParser(toks)
         var = p.eat("NAME").val
         p.eat("OP", "=")
-        # start expression up to 'to'
-        # find 'to'
         rest = toks[p.i:]
-        # split at NAME 'to'
+
+        # 'to' form?
         idx = None
         depth = 0
         for k, t in enumerate(rest):
@@ -567,17 +624,34 @@ class Parser:
             elif depth == 0 and t.kind == "NAME" and t.val == "to":
                 idx = k
                 break
-        if idx is None:
-            raise SyntaxError("for-quantifier needs 'to'")
-        start_toks = rest[:idx]
-        end_toks = rest[idx + 1:]
-        start = EParser(start_toks).additive()
-        end = EParser(end_toks).additive()
-        return (var, start, end)
+        if idx is not None:
+            start = EParser(rest[:idx]).additive()
+            end_toks = rest[idx + 1:]
+            if len(end_toks) == 1 and end_toks[0].kind == "NAME" \
+               and end_toks[0].val == "infinity":
+                return (var, start, None, None)      # unbounded
+            end = EParser(end_toks).additive()
+            return (var, start, end, None)
+
+        # comma-list form:  t1, t2, ..., E   (ellipsis token '...' present)
+        parts = split_commas(rest)
+        # drop a bare '...' part (the ellipsis)
+        terms = [pt for pt in parts if not (len(pt) == 1 and pt[0].kind == "ELLIPSIS")]
+        if len(terms) >= 3:
+            start = EParser(terms[0]).additive()
+            second = EParser(terms[1]).additive()
+            end = EParser(terms[-1]).additive()
+            step = Bin("-", second, start)
+            return (var, start, end, step)
+        if len(terms) == 2:                          # 'V = a, ..., E' (step 1)
+            start = EParser(terms[0]).additive()
+            end = EParser(terms[-1]).additive()
+            return (var, start, end, None)
+        raise SyntaxError("for-quantifier needs 'to' or a 'a, b, ..., E' list")
 
     def parse_simple(self, toks):
         first = toks[0]
-        kw = first.val if first.kind == "NAME" else None
+        kw = first.val.lower() if first.kind == "NAME" else None
 
         if kw == "go":
             # go [to] #n
@@ -614,6 +688,13 @@ class Parser:
             if tail is None:
                 e = EParser(toks).parse()
                 return Stmt("expr", expr=e)
+
+        # arrow assignment:  expr -> target[, target...]   (sides swapped)
+        ahead, atail = split_arrow(toks)
+        if atail is not None:
+            expr = EParser(ahead).additive()
+            targets = self.parse_targets(atail)
+            return Stmt("assign", targets=targets, expr=expr)
 
         # assignment:  lvalue[,lvalue...] = expr
         head, tail = split_top(toks, "=")
@@ -830,8 +911,20 @@ class Interp:
             raise RuntimeError(f"bad assignment target {tgt}")
 
     def exec_block(self, block):
-        for st in block:
-            self.exec_stmt(st)
+        """Execute a block, resolving `go to` targets to labels in THIS block;
+        a Goto for a label defined elsewhere propagates to the enclosing block
+        (so `go to` can jump to a label nested at any level)."""
+        labels = {s.label: idx for idx, s in enumerate(block) if s.label is not None}
+        pc = 0
+        while pc < len(block):
+            try:
+                self.exec_stmt(block[pc])
+                pc += 1
+            except Goto as g:
+                if g.label in labels:
+                    pc = labels[g.label]
+                else:
+                    raise
 
     def exec_stmt(self, st):
         k = st.kind
@@ -845,7 +938,7 @@ class Interp:
             raise Goto(st.target)
         elif k == "stop":
             raise StopProgram(st.code)
-        elif k == "subscript_range":
+        elif k == "subscript_range" or k == "noop":
             pass
         elif k == "exit_loop":
             raise ExitLoop()
@@ -883,90 +976,94 @@ class Interp:
         else:
             raise RuntimeError(f"cannot execute {k}")
 
-    def do_for(self, st):
-        var, start_e, end_e = st.quant
+    GUARD = 50_000_000       # stop a runaway unbounded loop rather than hang
+
+    def eval_quant(self, quant):
+        """(var, start, end|None, step) with ints where the ends are whole."""
+        var, start_e, end_e, step_e = quant
         start = self.ev(start_e)
-        end = self.ev(end_e)
-        step = 1 if end >= start else -1
-        # integer loop indices when both ends are whole
-        i = start
-        # normalise to int when possible
-        if float(start).is_integer() and float(end).is_integer():
-            i = int(start); end = int(end)
-        while (step > 0 and i <= end) or (step < 0 and i >= end):
+        end = self.ev(end_e) if end_e is not None else None
+        if step_e is not None:
+            step = self.ev(step_e)
+        elif end is None:
+            step = 1                                # unbounded -> ascending
+        else:
+            step = 1 if end >= start else -1
+        if isinstance(start, float) and start.is_integer():
+            start = int(start)
+        if isinstance(end, float) and end.is_integer():
+            end = int(end)
+        if isinstance(step, float) and step.is_integer():
+            step = int(step)
+        return var, start, end, step
+
+    def quant_indices(self, quant):
+        """Yield successive index values for a quantifier (guards infinity)."""
+        var, i, end, step = self.eval_quant(quant)
+        n = 0
+        while True:
+            if end is not None:
+                if step > 0 and i > end:
+                    break
+                if step < 0 and i < end:
+                    break
+            yield var, i
+            i += step
+            n += 1
+            if n > self.GUARD:
+                raise RuntimeError("loop exceeded %d iterations" % self.GUARD)
+
+    def do_for(self, st):
+        for var, i in self.quant_indices(st.quant):
             self.env[var] = i
             try:
                 self.exec_block(st.body)
             except ExitLoop:
                 break
             except LoopBack:
-                pass
-            i += step
+                continue
 
     def do_read(self, st):
         def read_item(item):
-            tag = item[0]
-            if tag == "for":
-                var, s_e, e_e = item[1]
-                s = int(self.ev(s_e)); e = int(self.ev(e_e))
-                step = 1 if e >= s else -1
-                i = s
-                while (step > 0 and i <= e) or (step < 0 and i >= e):
+            if item[0] == "for":
+                for var, i in self.quant_indices(item[1]):
                     self.env[var] = i
                     for sub in item[2]:
                         read_item(sub)
-                    i += step
             else:
-                tgt = item[1]
-                val = self.inp.read_number()
-                self.assign_target(tgt, val)
+                self.assign_target(item[1], self.inp.read_number())
         for it in st.items:
             read_item(it)
 
     def do_print(self, st):
         values = []
         def collect(item):
-            tag = item[0]
-            if tag == "for":
-                var, s_e, e_e = item[1]
-                s = int(self.ev(s_e)); e = int(self.ev(e_e))
-                step = 1 if e >= s else -1
-                i = s
-                while (step > 0 and i <= e) or (step < 0 and i >= e):
+            if item[0] == "for":
+                for var, i in self.quant_indices(item[1]):
                     self.env[var] = i
                     for sub in item[2]:
                         collect(sub)
-                    i += step
             else:
                 values.append(self.ev(item[1]))
         for it in st.items:
             collect(it)
-        if st.fmt is not None:
-            self.out.write(format_by(st.fmt, values) + "\n")
+        fmt_ref = getattr(st, "fmt_ref", None)
+        fmt = st.fmt
+        if fmt is None and fmt_ref is not None:
+            fmt = self.prog.formats.get(fmt_ref)
+        if fmt is not None:
+            self.out.write(format_by(fmt, values) + "\n")
         else:
             self.out.write(" ".join(standard_format(v) for v in values) + "\n")
 
-    # ---- top-level driver with goto support ----
+    # ---- top-level driver ----
     def run(self):
-        stmts = self.prog.stmts
-        # map top-level labels -> index
-        labels = {}
-        for idx, s in enumerate(stmts):
-            if s.label is not None:
-                labels[s.label] = idx
-        pc = 0
         try:
-            while pc < len(stmts):
-                try:
-                    self.exec_stmt(stmts[pc])
-                    pc += 1
-                except Goto as g:
-                    if g.label in labels:
-                        pc = labels[g.label]
-                    else:
-                        raise RuntimeError(f"goto to unknown/nested label #{g.label}")
+            self.exec_block(self.prog.stmts)
         except StopProgram:
             return
+        except Goto as g:
+            raise RuntimeError(f"go to unknown label #{g.label}")
 
 
 # --------------------------------------------------------------------------

@@ -39,6 +39,15 @@ all_ok &= check("ex3 newton sqrt(2) within 1e-6", abs(val - math.sqrt(2)) < 1e-6
 out = run("examples/ex4_sets.mad")
 all_ok &= check("ex4 word-sets", out, "4 is present\n{0, 2, 3, 4, 5, 7}\n")
 
+# ex6: Figure 1 (page 35) partition program, corrected (P_0=1 + sign).
+# Exercises the comma-list `for`, unbounded `for k`, `loop back` inside an
+# `if`, `go to` into a nested label, `->` assignment, and named formats.
+out = run("examples/ex6_fig1_partitions.mad")
+import re as _re
+nums = [int(_re.findall(r"-?\d+", line)[-1]) for line in out.strip().splitlines()]
+known = [1, 2, 3, 5, 7, 11, 15, 22, 30, 42, 56, 77, 101, 135, 176]
+all_ok &= check("ex6 Fig-1 partitions p(1..15)", nums, known)
+
 print()
 print("ALL PASS" if all_ok else "SOME FAILED")
 sys.exit(0 if all_ok else 1)
