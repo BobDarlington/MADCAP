@@ -47,10 +47,18 @@ Euler pentagonal recurrence for `Pₙ`, n = 1…200.
   16.5. Demonstrates the 2-D pipeline, not just the evaluator.
 
 ## 4. "Calculation of Z*-factor coefficients"  ·  1966 manual, Appendix I
-**Status: ROADMAP (nearly there)** — the flagship real program; transcribed in
-`examples/appendixI_zfactor.mad`. Working down this feature list was the point of
-the exercise, and **10 of 11 items are now implemented** (locked in by
-`test_features.py`):
+**Status: RUNS** — the flagship real program. Two files:
+- `examples/appendixI_zfactor.mad` — the faithful, reference-only transcription.
+- `examples/appendixI_run.mad` (+ `.in`) — a runnable adaptation that executes
+  end-to-end and prints the full 10×7 Z* coefficient table (70 lines), locked in
+  by `test_examples.py`. The adaptations are only those the plain-text markup
+  forces (`Z*`→`Zstar`, juxtaposition→`*`, the entier bracket `[ ]`→`ipt(...)`),
+  plus chosen test data — the paper prints no sample run, so the **numbers are
+  illustrative, not physical**, and the exact values are a reproducibility guard
+  rather than a historical validation.
+
+Working down this feature list was the point of the exercise, and **all of it is
+now implemented** (locked in by `test_features.py` and `test_examples.py`):
 
 | # | Feature it uses | Have? |
 |---|---|---|
@@ -64,16 +72,18 @@ the exercise, and **10 of 11 items are now implemented** (locked in by
 | 8 | `otherwise` (else clause) | ✓ |
 | 9 | constant-array initializers `subscript range: Constant₀ to 4: 21.16, 2.37×10⁻², π, π/4, 19` | ✓ |
 | 10 | the constant `π` (`pi`) | ✓ |
-| 11 | two-dimensional arrays `Z*₁ to 10, 1 to 7` with `Z*_(i,j)` | indexing works; `subscript range` bounds not enforced |
+| 11 | two-dimensional arrays `Z*₁ to 10, 1 to 7` with `Z*_(i,j)` | ✓ — genuine multi-dimensional subscripts (tuple keys); `subscript range` bounds still not enforced |
 | 12 | displayed division inside the Z* formula | ✓ (via front end) |
 | 13 | `exit from loop`, `go to #label`, procedures (`coef(a,b)`) | ✓ |
 
-The remaining gap is only the **`Z*` name** (item 2): since `*` is the markup's
-multiply, a `*`-modified name is written as a plain identifier (`Zstar`). With
-that substitution and test input data (`I_MAX`, `c`, the `R` array), Appendix I
-is now within reach of a full end-to-end run — the next milestone. Its output
-can't be validated against a known answer, so it needs careful data setup rather
-than new language features.
+Two interpreter features were added to close this out: **multi-dimensional
+subscripts** (`Z*_(i,j)` now evaluates and assigns via a tuple key, item 11)
+and the **comma-list `for` with the bound written directly after the ellipsis**
+(`for k = i, i+1, ... IMAX`, the manual's form, no comma before the end). The
+only standing convention is the **`Z*` name** (item 2): since `*` is the
+markup's multiply, a `*`-modified name is written as a plain identifier
+(`Zstar`). The end-to-end run is in `examples/appendixI_run.mad`; its output
+is illustrative (no published answer exists to check against).
 
 ## 5. Cal Comp plot of y = x²  ·  "Example of the Use of Cal Comp Plotting Routines"
 **Status: CATALOG**
@@ -111,9 +121,10 @@ programs to run; our interpreter performs the equivalent loop control directly.
 ## Summary
 
 - **Runnable paper-sourced programs today:** Fig 1 (corrected), the sum-of-squares,
-  and the page-33 formula — all committed and tested.
-- **Nearest real target:** Appendix I. Items 1–10 above are the concrete feature
-  backlog to run it.
+  the page-33 formula, and the Appendix I Z*-factor program — all committed and
+  tested.
+- **Nearest real target:** reached — Appendix I now runs end-to-end. What is left
+  is a genuine 1960s source listing from the historians to re-run against these.
 - **Caveat carried throughout:** these are transcriptions of printed figures, so
   each is only as correct as the publication and my reading of a 60-year-old
   scan. When tested 1960s source arrives, re-run it against these — agreement

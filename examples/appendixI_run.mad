@@ -1,0 +1,48 @@
+"=============================================================================="
+" 1966 MANUAL, APPENDIX I - 'Calculation of Z*-factor coefficients'"
+" RUNNABLE adaptation of examples/appendixI_zfactor.mad.  Changes from the"
+" faithful transcription, all forced by the plain-text markup (see README):"
+"   * Z*  ->  Zstar          (* is multiply in the markup; a *-modified name"
+"                             is written as a plain identifier)"
+"   * juxtaposition  ->  *   (j(..) -> j*(..),  7i -> 7*i,  (3 pi/k)R_k -> ...)"
+"   * k = [(1/2)]  ->  k = ipt(j/2)   the manual's entier bracket [ ] is the"
+"                             integer-part function; our markup reserves [...]"
+"                             for stripped notes, so it is written ipt(...)."
+"                             (The scan is ambiguous: it may read (1/2), which"
+"                             would pin k=0; j/2 is the reading that actually"
+"                             uses the Constant_0..4 array, so it is used here.)"
+" Test data (chosen, not from the paper - the paper prints no sample run):"
+"   IMAX = 78, c = 5, R_k = k+1 for k=0..77, R_78 = -1 (negative sentinel"
+"   that ends the unbounded i-loop).  Chosen so the Z* denominator never"
+"   vanishes; the printed numbers are therefore illustrative, not physical."
+"=============================================================================="
+subscript range: r, R_0 to 69, Zstar_1 to 10, 1 to 7
+subscript range: Constant_0 to 4: 21.16, 2.37*10^-2, pi, pi/4, 19
+#100    a, b = 0
+        read: IMAX, c
+#1000   read: for i = 0 to IMAX: R_i
+        for i = 0, 1, ...; j = 0, 3, ...
+            if R_i < 0, exit from loop
+            r_i = j*(R_(i+1) - R_i)/2
+        for k = i, i+1, ... IMAX: r_k = (3*pi/k)*R_k
+#2000   if a = c: a+1 -> a, go to #4000      "coeff. ng"
+        for i = 1 to 10
+            for j = 1, 2, ... 7
+                k = ipt(j/2)
+                x = 7*i + j
+                Zstar_(i,j) = Constant_k + coef(r_x, x)*R_x^2 / ((r_(x+1))^j - (r_x)^j)
+#3000   (20 characters) Format = "Zstar(X,X) = +XXXXXXXX.XXX"
+        for i = 1 to 10
+            for j = 1 to 7
+                print by Format: i, j, Zstar_(i,j)
+        if b = a or sense 3 is on: stop 1
+        b+1 -> b, go to #1000
+#4000   number type: (40 characters) Mess
+        print by "M": Mess
+        go to #1000
+(...    coef(a,b)
+        if b is even
+            coef(a,b) = a+b
+        otherwise
+            coef(a,b) = a-b
+...)

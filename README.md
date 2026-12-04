@@ -174,13 +174,19 @@ quantifiers (`for i = 0,1,…; j = 0,3,…`), the `is even`/`is odd` predicate,
 constant-array initializers (`subscript range: C_0 to 4: …`). Locked in by
 `test_features.py`.
 
+Also implemented: **multi-dimensional subscripts** — `Z*_(i,j)` (written
+`Zstar_(i,j)`) reads and assigns via a tuple key — and the comma-list `for`
+with its bound written directly after the ellipsis (`for k = i, i+1, ... IMAX`),
+the manual's form.
+
 **Not yet implemented** (documented in the language reference): the full
 number-type *system* (precise/complex arithmetic, conversions — casts parse but
-types aren't enforced), `with`-nested iteration, procedure *stationary*
-arguments, `*`/`'` **name modifiers** (write modified names like `Z*` as plain
-identifiers such as `Zstar`, since `*` is multiply), the complete format language
-(hex/oct/bin fields, repeats, scientific I/O), and the MANIAC device I/O
-(tape/disk/plotter). This is a faithful core, not the whole 1966 language.
+types aren't enforced), enforcement of `subscript range` bounds, `with`-nested
+iteration, procedure *stationary* arguments, `*`/`'` **name modifiers** (write
+modified names like `Z*` as plain identifiers such as `Zstar`, since `*` is
+multiply), the complete format language (hex/oct/bin fields, repeats, scientific
+I/O), and the MANIAC device I/O (tape/disk/plotter). This is a faithful core, not
+the whole 1966 language.
 
 ### Figure 1 (Wells 1963, p. 35): the partition program
 
@@ -192,6 +198,25 @@ pentagonal sign isn't shown). `examples/ex6_fig1_partitions.mad` is the correcte
 version (`P₀ = 1` and the `(−1)^{k+1}` sign); it reproduces the known partition
 numbers `1, 2, 3, 5, 7, 11, 15, 22, 30, 42, …` and is checked in
 `test_examples.py`. Between them they exercise every feature listed above.
+
+### Appendix I (1966 manual): the Z*-factor coefficient program
+
+The manual's flagship worked program, "Calculation of Z*-factor coefficients",
+now runs end-to-end:
+
+```
+python madcap.py examples/appendixI_run.mad --input examples/appendixI_run.in
+```
+
+It prints the full 10×7 table of `Z*` coefficients (70 lines) and exercises every
+feature in the list above at once: a compound quantifier, an unbounded loop with
+`exit from loop`, comma-list `for`, a two-dimensional array `Zstar_(i,j)`, the
+`coef(a,b)` procedure with `is even`/`otherwise`, the constant array, `π`, a
+number-type cast, a format held in a variable, sense lights, and `go to` into a
+nested label. `examples/appendixI_zfactor.mad` is the faithful reference
+transcription; `appendixI_run.mad` is the runnable adaptation (only the changes
+the plain-text markup forces, plus chosen test data — the paper prints no sample
+run, so the **numbers are illustrative, not physical**). See `CORPUS.md` item 4.
 
 See `MADCAP_language_reference.md` (in the parent folder) for the full
 language description this interpreter is based on.

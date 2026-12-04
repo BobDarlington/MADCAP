@@ -52,6 +52,17 @@ nums = [int(_re.findall(r"-?\d+", line)[-1]) for line in out.strip().splitlines(
 known = [1, 2, 3, 5, 7, 11, 15, 22, 30, 42, 56, 77, 101, 135, 176]
 all_ok &= check("ex6 Fig-1 partitions p(1..15)", nums, known)
 
+# Appendix I: the 1966 flagship program ("Calculation of Z*-factor
+# coefficients") runs end-to-end on chosen test input. The exact values are a
+# reproducibility guard (deterministic for this data and the ipt(j/2) reading
+# of the manual's entier bracket), NOT a historical validation -- the paper
+# prints no sample run. See examples/appendixI_run.mad and CORPUS.md item 4.
+out = run("examples/appendixI_run.mad", open("examples/appendixI_run.in").read())
+rows = out.strip().splitlines()
+all_ok &= check("appI runs: 70 Z* lines", len(rows), 70)
+all_ok &= check("appI first line", rows[0], "Zstar(1,1) = +    1101.160")
+all_ok &= check("appI last line", rows[-1], "Zstar(10,7) = +       0.785")
+
 print()
 print("ALL PASS" if all_ok else "SOME FAILED")
 sys.exit(0 if all_ok else 1)

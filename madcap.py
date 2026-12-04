@@ -325,12 +325,16 @@ class EParser:
         raise SyntaxError(f"unexpected token {t}")
 
     def subscript_index(self):
-        # a single name, number, or (expr)
+        # a single name, number, or (expr) -- or (expr, expr, ...) for a
+        # multi-dimensional array (e.g. Z*_(i,j) in the 1966 Appendix I program)
         if self.at("OP", "("):
             self.next()
-            e = self.additive()
+            parts = [self.additive()]
+            while self.at("OP", ","):
+                self.next()
+                parts.append(self.additive())
             self.eat("OP", ")")
-            return e
+            return parts if len(parts) > 1 else parts[0]
         t = self.peek()
         if t.kind == "NUMBER":
             self.next()
@@ -728,17 +732,25 @@ class Parser:
                 return (var, start, None, None)      # unbounded
             return (var, start, EParser(end_toks).additive(), None)
 
-        # comma-list form:  t1[, t2], ...[, E]   (ellipsis token present)
+        # comma-list form:  t1[, t2], ... [E]   or   t1[, t2], ..., E
+        # The end bound may follow the ellipsis in the SAME comma-part (the
+        # manual's 'for k = i, i+1, ... I_MAX') or after a comma ('..., E').
         parts = split_commas(rest)
         ell = next((i for i, pt in enumerate(parts)
-                    if len(pt) == 1 and pt[0].kind == "ELLIPSIS"), None)
+                    if pt and pt[0].kind == "ELLIPSIS"), None)
         if ell is not None:
             before = parts[:ell]
-            after = parts[ell + 1:]
+            after_tokens = parts[ell][1:]        # tokens after '...' in its part
+            after_parts = parts[ell + 1:]
             start = EParser(before[0]).additive()
             step = (Bin("-", EParser(before[1]).additive(), start)
                     if len(before) >= 2 else None)
-            end = EParser(after[0]).additive() if after else None   # None=unbounded
+            if after_tokens:
+                end = EParser(after_tokens).additive()
+            elif after_parts:
+                end = EParser(after_parts[0]).additive()
+            else:
+                end = None                        # unbounded
             return (var, start, end, step)
         raise SyntaxError("for-quantifier needs 'to' or an 'a, b, ... [E]' list")
 
@@ -934,6 +946,13 @@ class Interp:
         self.out = out
 
     # ---- expression evaluation ----
+    def sub_key(self, index):
+        """Array key for a subscript: an int for a 1-D index, or a tuple of
+        ints for a multi-dimensional one (e.g. Z*_(i,j) -> (i, j))."""
+        if isinstance(index, list):
+            return tuple(int(self.ev(x)) for x in index)
+        return int(self.ev(index))
+
     def ev(self, e):
         if isinstance(e, Num):
             return e.v
@@ -944,7 +963,7 @@ class Interp:
                 return self.env[e.name]
             raise NameError(f"undefined name '{e.name}'")
         if isinstance(e, Sub):
-            idx = int(self.ev(e.index))
+            idx = self.sub_key(e.index)
             return self.arrays.get(e.name, {}).get(idx, 0.0)
         if isinstance(e, SetLit):
             return MadSet(int(self.ev(x)) for x in e.elems)
@@ -1055,7 +1074,7 @@ class Interp:
         if isinstance(tgt, Var):
             self.env[tgt.name] = value
         elif isinstance(tgt, Sub):
-            idx = int(self.ev(tgt.index))
+            idx = self.sub_key(tgt.index)
             self.arrays.setdefault(tgt.name, {})[idx] = value
         elif isinstance(tgt, Call):
             # procedure result assignment:  fact(k) = P
