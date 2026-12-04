@@ -85,7 +85,7 @@ TOKEN_RE = re.compile(r"""
     | (?P<ARROW>->)
     | (?P<LE><=) | (?P<GE>>=) | (?P<NE>!=|/=)
     | (?P<NAME>[A-Za-z][A-Za-z0-9]*)
-    | (?P<OP>[_^+\-*/=<>|{}(),:~])
+    | (?P<OP>[_^+\-*/=<>|{}(),:;~])
 """, re.VERBOSE)
 
 
@@ -356,16 +356,45 @@ class Cond:
 
 
 def parse_condition(toks):
-    """Parse 'expr REL expr' | 'expr in setexpr' | with and/or chaining."""
+    """Parse 'expr REL expr' | 'expr in setexpr' | 'expr is even/odd' |
+    'sense N[,M...] is/are on/off' | with and/or chaining."""
     p = EParser(toks)
 
     def one():
+        # sense-light test:  sense 3 is on   /   sense 2, 3, and 6 are off
+        if p.at("NAME", "sense"):
+            p.next()
+            nums = []
+            while p.peek() and not (p.at("NAME", "is") or p.at("NAME", "are")):
+                t = p.next()
+                if t.kind == "NUMBER":
+                    nums.append(int(t.val))
+            if p.at("NAME", "is") or p.at("NAME", "are"):
+                p.next()
+            on = p.at("NAME", "on")
+            if p.peek():
+                p.next()
+            return Cond("sense", nums=nums, on=on)
+
         left = p.additive()
         t = p.peek()
         if t and t.kind == "NAME" and t.val == "in":
             p.next()
             right = p.additive()
             return Cond("in", left=left, right=right)
+        if t and t.kind == "NAME" and t.val == "is":
+            p.next()
+            w = p.next().val.lower() if p.peek() else ""
+            if w in ("even", "odd"):
+                return Cond(w, expr=left)
+            if w == "not" and p.at("NAME", "in"):
+                p.next()
+                return Cond("notin", left=left, right=p.additive())
+            if w == "in":
+                return Cond("in", left=left, right=p.additive())
+            if w in ("on", "off"):            # 'light K is on' style
+                return Cond("sense", nums=[int(left.v)] if isinstance(left, Num) else [], on=(w == "on"))
+            raise SyntaxError(f"unknown 'is {w}' condition")
         if t and (t.kind in ("NE", "LE", "GE") or (t.kind == "OP" and t.val in ("=", "<", ">"))):
             op = REL[t.kind] if t.kind in ("NE", "LE", "GE") else t.val
             p.next()
@@ -416,6 +445,22 @@ def split_arrow(toks):
         elif depth == 0 and t.kind == "ARROW":
             return toks[:i], toks[i + 1:]
     return toks, None
+
+
+def split_top_all(toks, val):
+    """Split at every top-level (depth-0) OP token equal to `val`."""
+    parts = [[]]
+    depth = 0
+    for t in toks:
+        if t.kind == "OP" and t.val in "({":
+            depth += 1
+        elif t.kind == "OP" and t.val in ")}":
+            depth -= 1
+        if depth == 0 and t.kind == "OP" and t.val == val:
+            parts.append([])
+        else:
+            parts[-1].append(t)
+    return parts
 
 
 def split_commas(toks):
@@ -552,7 +597,7 @@ class Parser:
         def attach_block_or_inline(stmt, rest):
             # rest = tokens after the control keyword's ':' (inline body) or None
             if rest:
-                stmt.body = [self.parse_inline(rest)]
+                stmt.body = self.parse_inline_list(rest)
             else:
                 stmt.body = self.parse_block(ln.indent + 1)
 
@@ -580,9 +625,23 @@ class Parser:
                 head2, tail2 = split_top(rest, ",")
                 if tail2 is not None:
                     head, tail = head2, tail2
-            stmt = Stmt("if", cond=parse_condition(head), negate=(kw == "unless"))
+            stmt = Stmt("if", cond=parse_condition(head), negate=(kw == "unless"),
+                        else_body=[])
             stmt.label = ln.label
             attach_block_or_inline(stmt, tail)
+            # optional 'otherwise' else-clause at the same indent as the if
+            if self.i < len(self.lines):
+                nxt = self.lines[self.i]
+                if (nxt.indent == ln.indent and nxt.toks
+                        and nxt.toks[0].kind == "NAME"
+                        and nxt.toks[0].val.lower() == "otherwise"):
+                    self.i += 1
+                    orest = nxt.toks[1:]
+                    ohead, otail = split_top(orest, ":")
+                    if otail:
+                        stmt.else_body = self.parse_inline_list(otail)
+                    else:
+                        stmt.else_body = self.parse_block(nxt.indent + 1)
             return stmt
 
         # non-control statements -----------------------------------------
@@ -591,23 +650,60 @@ class Parser:
             stmt.label = ln.label
         return stmt
 
+    IMPERATIVE = {"go", "stop", "loop", "exit", "print", "read", "type", "turn"}
+
+    def parse_inline_list(self, toks):
+        """One or more statements written inline after ':'. Separators: a
+        top-level ';', or a top-level ',' immediately before an imperative
+        keyword (manual §2.4) -- e.g. 'a+1 -> a, go to #4000'."""
+        segments = [[]]
+        depth = 0
+        for i, t in enumerate(toks):
+            if t.kind == "OP" and t.val in "({":
+                depth += 1
+            elif t.kind == "OP" and t.val in ")}":
+                depth -= 1
+            if depth == 0 and t.kind == "OP" and t.val == ";":
+                segments.append([])
+                continue
+            if depth == 0 and t.kind == "OP" and t.val == ",":
+                nxt = toks[i + 1] if i + 1 < len(toks) else None
+                if nxt and nxt.kind == "NAME" and nxt.val.lower() in self.IMPERATIVE:
+                    segments.append([])
+                    continue
+            segments[-1].append(t)
+        out = []
+        for seg in segments:
+            if seg:
+                out.append(self.parse_inline(seg))
+        return out
+
     def parse_inline(self, toks):
         # a statement written inline after ':' — may itself be simple or 'for'
-        if toks and toks[0].kind == "NAME" and toks[0].val == "for":
+        # strip a leading 'then'/'let' that introduces the consequent
+        if toks and toks[0].kind == "NAME" and toks[0].val.lower() in ("then", "let"):
+            toks = toks[1:]
+        if toks and toks[0].kind == "NAME" and toks[0].val.lower() == "for":
             quant = toks[1:]
             head, tail = split_top(quant, ":")
             stmt = Stmt("for", quant=self.parse_quant(head))
-            stmt.body = [self.parse_inline(tail)] if tail else []
+            stmt.body = self.parse_inline_list(tail) if tail else []
             return stmt
         return self.parse_simple(toks)
 
     def parse_quant(self, toks):
-        """Quantifier forms (all return (var, start, end, step); end or step
-        may be None):
-            V = a to b              -> (V, a, b, None)
-            V = a to infinity       -> (V, a, None, None)      unbounded
-            V = t1, t2, ..., E      -> (V, t1, E, t2 - t1)     stepped
+        """Quantifier forms. A single phrase returns (var, start, end, step)
+        with end or step possibly None; several phrases joined by ';' return
+        ('compound', [phrase, ...]) and advance together (manual §6.4.2).
+            V = a to b                 -> (V, a, b, None)
+            V = a to infinity          -> (V, a, None, None)     unbounded
+            V = t1, t2, ..., E         -> (V, t1, E, t2 - t1)    stepped
+            V = t1, t2, ...            -> (V, t1, None, t2 - t1)  unbounded
         """
+        phrases = [p for p in split_top_all(toks, ";") if p]
+        if len(phrases) > 1:
+            return ("compound", [self.parse_quant(ph) for ph in phrases])
+
         p = EParser(toks)
         var = p.eat("NAME").val
         p.eat("OP", "=")
@@ -630,28 +726,51 @@ class Parser:
             if len(end_toks) == 1 and end_toks[0].kind == "NAME" \
                and end_toks[0].val == "infinity":
                 return (var, start, None, None)      # unbounded
-            end = EParser(end_toks).additive()
-            return (var, start, end, None)
+            return (var, start, EParser(end_toks).additive(), None)
 
-        # comma-list form:  t1, t2, ..., E   (ellipsis token '...' present)
+        # comma-list form:  t1[, t2], ...[, E]   (ellipsis token present)
         parts = split_commas(rest)
-        # drop a bare '...' part (the ellipsis)
-        terms = [pt for pt in parts if not (len(pt) == 1 and pt[0].kind == "ELLIPSIS")]
-        if len(terms) >= 3:
-            start = EParser(terms[0]).additive()
-            second = EParser(terms[1]).additive()
-            end = EParser(terms[-1]).additive()
-            step = Bin("-", second, start)
+        ell = next((i for i, pt in enumerate(parts)
+                    if len(pt) == 1 and pt[0].kind == "ELLIPSIS"), None)
+        if ell is not None:
+            before = parts[:ell]
+            after = parts[ell + 1:]
+            start = EParser(before[0]).additive()
+            step = (Bin("-", EParser(before[1]).additive(), start)
+                    if len(before) >= 2 else None)
+            end = EParser(after[0]).additive() if after else None   # None=unbounded
             return (var, start, end, step)
-        if len(terms) == 2:                          # 'V = a, ..., E' (step 1)
-            start = EParser(terms[0]).additive()
-            end = EParser(terms[-1]).additive()
-            return (var, start, end, None)
-        raise SyntaxError("for-quantifier needs 'to' or a 'a, b, ..., E' list")
+        raise SyntaxError("for-quantifier needs 'to' or an 'a, b, ... [E]' list")
+
+    TYPEWORDS = {"characters", "character", "digits", "digit", "bits", "bit",
+                 "elements", "element", "real", "complex", "integer", "precise",
+                 "set", "label", "string"}
 
     def parse_simple(self, toks):
         first = toks[0]
         kw = first.val.lower() if first.kind == "NAME" else None
+
+        # strip a leading number-type cast:  (20 characters) Format = "..."
+        if first.kind == "OP" and first.val == "(":
+            depth = 0
+            close = None
+            for i, t in enumerate(toks):
+                if t.kind == "OP" and t.val == "(":
+                    depth += 1
+                elif t.kind == "OP" and t.val == ")":
+                    depth -= 1
+                    if depth == 0:
+                        close = i
+                        break
+            if close is not None:
+                inside = toks[1:close]
+                if any(t.kind == "NAME" and t.val.lower() in self.TYPEWORDS
+                       for t in inside) and toks[close + 1:]:
+                    return self.parse_simple(toks[close + 1:])
+
+        # number-type declaration:  number type: ... (no runtime effect here)
+        if kw == "number" and len(toks) > 1 and toks[1].val.lower() == "type":
+            return Stmt("noop")
 
         if kw == "go":
             # go [to] #n
@@ -672,14 +791,34 @@ class Parser:
         if kw == "print" or kw == "type":
             return self.parse_io(toks, "print")
 
-        if kw == "subscript" and len(toks) > 1 and toks[1].val == "range":
-            return Stmt("subscript_range")   # parsed & ignored (bounds not enforced)
+        if kw == "subscript" and len(toks) > 1 and toks[1].val.lower() == "range":
+            body = toks[2:]
+            if body and body[0].kind == "OP" and body[0].val == ":":
+                body = body[1:]
+            # constant-array initializer:  Name_lo to hi : v0, v1, ...
+            rangepart, valpart = split_top(body, ":")
+            if valpart is not None and rangepart and rangepart[0].kind == "NAME":
+                name = rangepart[0].val
+                lo = None
+                for i, t in enumerate(rangepart):
+                    if t.kind == "OP" and t.val == "_" and i + 1 < len(rangepart):
+                        lo = EParser(rangepart[i + 1:i + 2]).additive()
+                        break
+                values = [EParser(v).additive() for v in split_commas(valpart)]
+                return Stmt("const_array", name=name, lo=lo, values=values)
+            return Stmt("subscript_range")   # declaration only; bounds not enforced
 
         if kw == "exit":
             # exit from loop
             return Stmt("exit_loop")
         if kw == "loop":
             return Stmt("loop_back")
+
+        if kw == "turn":
+            # turn on lights 0,2,and 3   /   turn 10 off   /   turn 2,3 on
+            nums = [int(t.val) for t in toks if t.kind == "NUMBER"]
+            on = any(t.kind == "NAME" and t.val.lower() == "on" for t in toks)
+            return Stmt("turn", nums=nums, on=on)
 
         # procedure call as a statement:  name(args)
         if first.kind == "NAME" and len(toks) >= 2 and toks[1].kind == "OP" and toks[1].val == "(":
@@ -724,17 +863,22 @@ class Parser:
         return targets
 
     def parse_io(self, toks, kind):
-        # read [by "fmt"] : items     /    print [by "fmt"] : items
+        # read [by "fmt"] : items     /    print [by "fmt"|Var] : items
         fmt = None
+        fmt_var = None
         rest = toks[1:]
-        if rest and rest[0].kind == "NAME" and rest[0].val == "by":
-            fmt = rest[1].val
+        if rest and rest[0].kind == "NAME" and rest[0].val.lower() == "by":
+            nxt = rest[1]
+            if nxt.kind == "STRING":
+                fmt = nxt.val                 # literal format string
+            else:
+                fmt_var = nxt.val             # format held in a string variable
             rest = rest[2:]
         # drop leading ':'
         if rest and rest[0].kind == "OP" and rest[0].val == ":":
             rest = rest[1:]
         items = self.parse_io_items(rest)
-        return Stmt(kind, fmt=fmt, items=items)
+        return Stmt(kind, fmt=fmt, fmt_var=fmt_var, items=items)
 
     def parse_io_items(self, toks):
         """Comma-separated items; an item may be 'for V=a to b : subitems'."""
@@ -782,8 +926,10 @@ class Input:
 class Interp:
     def __init__(self, program, inp, out):
         self.prog = program
-        self.env = {}
+        import math
+        self.env = {"pi": math.pi}       # π is a predefined constant symbol
         self.arrays = {}         # name -> dict(index -> value)
+        self.sense = set()       # sense lights currently "on"
         self.inp = inp
         self.out = out
 
@@ -854,11 +1000,19 @@ class Interp:
             l = self.ev(c.left); r = self.ev(c.right)
             return {"=": l == r, "!=": l != r, "<": l < r,
                     ">": l > r, "<=": l <= r, ">=": l >= r}[c.op]
-        if c.kind == "in":
+        if c.kind in ("in", "notin"):
             x = int(self.ev(c.left))
             s = self.ev(c.right)
             s = s if isinstance(s, frozenset) else self._as_set(s)
-            return x in s
+            return (x in s) if c.kind == "in" else (x not in s)
+        if c.kind == "even":
+            return int(self.ev(c.expr)) % 2 == 0
+        if c.kind == "odd":
+            return int(self.ev(c.expr)) % 2 != 0
+        if c.kind == "sense":
+            if c.on:
+                return all(n in self.sense for n in c.nums)
+            return all(n not in self.sense for n in c.nums)
         if c.kind == "truth":
             v = self.ev(c.expr)
             return bool(v)
@@ -940,6 +1094,11 @@ class Interp:
             raise StopProgram(st.code)
         elif k == "subscript_range" or k == "noop":
             pass
+        elif k == "const_array":
+            lo = int(self.ev(st.lo)) if st.lo is not None else 0
+            d = self.arrays.setdefault(st.name, {})
+            for off, vexpr in enumerate(st.values):
+                d[lo + off] = self.ev(vexpr)
         elif k == "exit_loop":
             raise ExitLoop()
         elif k == "loop_back":
@@ -973,6 +1132,14 @@ class Interp:
                 cond = not cond
             if cond:
                 self.exec_block(st.body)
+            elif getattr(st, "else_body", None):
+                self.exec_block(st.else_body)
+        elif k == "turn":
+            for n in st.nums:
+                if st.on:
+                    self.sense.add(n)
+                else:
+                    self.sense.discard(n)
         else:
             raise RuntimeError(f"cannot execute {k}")
 
@@ -1014,7 +1181,25 @@ class Interp:
                 raise RuntimeError("loop exceeded %d iterations" % self.GUARD)
 
     def do_for(self, st):
-        for var, i in self.quant_indices(st.quant):
+        q = st.quant
+        if isinstance(q, tuple) and len(q) == 2 and q[0] == "compound":
+            # advance all phrases together; stop when any range completes
+            gens = [self.quant_indices(ph) for ph in q[1]]
+            while True:
+                try:
+                    pairs = [next(g) for g in gens]
+                except StopIteration:
+                    break
+                for var, i in pairs:
+                    self.env[var] = i
+                try:
+                    self.exec_block(st.body)
+                except ExitLoop:
+                    break
+                except LoopBack:
+                    continue
+            return
+        for var, i in self.quant_indices(q):
             self.env[var] = i
             try:
                 self.exec_block(st.body)
@@ -1048,9 +1233,12 @@ class Interp:
         for it in st.items:
             collect(it)
         fmt_ref = getattr(st, "fmt_ref", None)
+        fmt_var = getattr(st, "fmt_var", None)
         fmt = st.fmt
         if fmt is None and fmt_ref is not None:
             fmt = self.prog.formats.get(fmt_ref)
+        if fmt is None and fmt_var is not None:
+            fmt = self.env.get(fmt_var)          # format held in a string variable
         if fmt is not None:
             self.out.write(format_by(fmt, values) + "\n")
         else:
@@ -1131,6 +1319,8 @@ def split_format(fmt):
 
 
 def format_field(field, value):
+    if isinstance(value, str):
+        return value                 # a string datum fills the field verbatim
     sign = ""
     body = field
     if body and body[0] in "+-s":

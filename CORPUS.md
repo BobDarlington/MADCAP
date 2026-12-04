@@ -47,29 +47,33 @@ Euler pentagonal recurrence for `Pₙ`, n = 1…200.
   16.5. Demonstrates the 2-D pipeline, not just the evaluator.
 
 ## 4. "Calculation of Z*-factor coefficients"  ·  1966 manual, Appendix I
-**Status: ROADMAP** — the flagship real program; transcribed in
-`examples/appendixI_zfactor.mad` (marked non-runnable). It is the single most
-valuable test target we have, and the features it needs are the compiler's
-to-do list:
+**Status: ROADMAP (nearly there)** — the flagship real program; transcribed in
+`examples/appendixI_zfactor.mad`. Working down this feature list was the point of
+the exercise, and **10 of 11 items are now implemented** (locked in by
+`test_features.py`):
 
 | # | Feature it uses | Have? |
 |---|---|---|
-| 1 | compound quantifier `for i = 0,1,…; j = 0,3,…` (two index phrases joined by `;`) | ✗ |
-| 2 | `Z*` word-name with a `*` **modifier** (clashes with `*` = multiply in our markup) | ✗ |
-| 3 | several statements after `if …:` (`a+1 → a, go to #4000`) | partial |
-| 4 | number-type casts `(20 characters) Format = …`, `number type: (40 characters) Mess` | ✗ |
-| 5 | `print by Format:` where the format is a **string variable**, not a literal | ✗ |
-| 6 | sense-light test `sense 3 is on` | ✗ |
-| 7 | `if b is even` predicate | ✗ |
-| 8 | `otherwise` (else clause) | ✗ |
-| 9 | constant-array initializers `subscript range: Constant₀ to 4: 21.16, 2.37×10⁻², π, π/4, 19` | ✗ |
-| 10 | the constant `π` | ✗ |
-| 11 | two-dimensional arrays `Z*₁ to 10, 1 to 7` with `Z*_(i,j)` | partial (indexing works; `subscript range` bounds ignored) |
+| 1 | compound quantifier `for i = 0,1,…; j = 0,3,…` (two index phrases joined by `;`) | ✓ |
+| 2 | `Z*` word-name with a `*` **modifier** | by convention — write `Zstar` (`*` = multiply in the markup) |
+| 3 | several statements after `if …:` (`a+1 → a, go to #4000`) | ✓ |
+| 4 | number-type casts `(20 characters) Format = …`, `number type: …` | ✓ (parsed; types not enforced) |
+| 5 | `print by Format:` where the format is a **string variable** | ✓ |
+| 6 | sense-light test `sense 3 is on` (and `turn on lights …`) | ✓ |
+| 7 | `if b is even` / `is odd` predicate | ✓ |
+| 8 | `otherwise` (else clause) | ✓ |
+| 9 | constant-array initializers `subscript range: Constant₀ to 4: 21.16, 2.37×10⁻², π, π/4, 19` | ✓ |
+| 10 | the constant `π` (`pi`) | ✓ |
+| 11 | two-dimensional arrays `Z*₁ to 10, 1 to 7` with `Z*_(i,j)` | indexing works; `subscript range` bounds not enforced |
 | 12 | displayed division inside the Z* formula | ✓ (via front end) |
 | 13 | `exit from loop`, `go to #label`, procedures (`coef(a,b)`) | ✓ |
 
-Implementing items 1–10 would make Appendix I — a complete, published MANIAC
-program — the interpreter's definitive end-to-end test.
+The remaining gap is only the **`Z*` name** (item 2): since `*` is the markup's
+multiply, a `*`-modified name is written as a plain identifier (`Zstar`). With
+that substitution and test input data (`I_MAX`, `c`, the `R` array), Appendix I
+is now within reach of a full end-to-end run — the next milestone. Its output
+can't be validated against a known answer, so it needs careful data setup rather
+than new language features.
 
 ## 5. Cal Comp plot of y = x²  ·  "Example of the Use of Cal Comp Plotting Routines"
 **Status: CATALOG**

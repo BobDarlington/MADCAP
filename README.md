@@ -166,12 +166,21 @@ arguments and a result line; a handful of library functions (`sqrt`, `exp`,
 point); and **case-insensitive keywords** (`Stop`, `Print`, `The end`, … as the
 manual allows).
 
-**Not yet implemented** (documented in the language reference, straightforward
-to add): the full number-type system (precise/complex/string/set-with-ranges/
-label), number-type declarations and conversions, `with`-nested iteration,
-procedure *stationary* arguments, the complete format language (hex/oct/bin
-fields, repeats, scientific I/O), and the MANIAC device I/O (tape/disk/plotter).
-This is a faithful core, not the whole 1966 language.
+Also implemented, from the Appendix I feature list (see `CORPUS.md`): compound
+quantifiers (`for i = 0,1,…; j = 0,3,…`), the `is even`/`is odd` predicate,
+`otherwise` (else), several statements after `if …:`, sense lights
+(`sense N is on`, `turn on lights …`), the constant `π` (`pi`), number-type casts
+`(20 characters) …`, `print by` a format held in a string variable, and
+constant-array initializers (`subscript range: C_0 to 4: …`). Locked in by
+`test_features.py`.
+
+**Not yet implemented** (documented in the language reference): the full
+number-type *system* (precise/complex arithmetic, conversions — casts parse but
+types aren't enforced), `with`-nested iteration, procedure *stationary*
+arguments, `*`/`'` **name modifiers** (write modified names like `Z*` as plain
+identifiers such as `Zstar`, since `*` is multiply), the complete format language
+(hex/oct/bin fields, repeats, scientific I/O), and the MANIAC device I/O
+(tape/disk/plotter). This is a faithful core, not the whole 1966 language.
 
 ### Figure 1 (Wells 1963, p. 35): the partition program
 
