@@ -1,0 +1,18 @@
+"Example 5: a displayed (2-D) formula entered inline, run through the interpreter."
+"The {{{ ... }}} block is linearized by frontend.py (division reduction +"
+"script analysis) before the program is parsed."
+
+subscript range A_0 to 10
+R = 5.0
+A_3 = 2.0
+a = 1.5
+i = 3
+{{{
+          2
+         R - 1
+phi =    _______    + 3a
+         A
+          i
+}}}
+print by "phi = +xxx.xxxxx": phi
+stop 0

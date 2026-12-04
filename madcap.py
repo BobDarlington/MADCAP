@@ -34,6 +34,11 @@ import sys
 import re
 import argparse
 
+try:
+    import frontend as _frontend        # the 2-D displayed-formula front end
+except Exception:                       # pragma: no cover - optional
+    _frontend = None
+
 # --------------------------------------------------------------------------
 # Values
 # --------------------------------------------------------------------------
@@ -1075,10 +1080,65 @@ def format_by(fmt, values):
 
 
 # --------------------------------------------------------------------------
+# Two-dimensional displayed-formula blocks
+# --------------------------------------------------------------------------
+# A program may contain displayed (2-D) formulae delimited by lines that are
+# exactly `{{{` and `}}}`. The text between is a grid in frontend.py's format
+# (underscore division bars, super/subscripts a row above/below). Each block
+# is linearized by the front end before the program is parsed, so 2-D and
+# linear statements coexist. The indentation of the `{{{` line is kept, so a
+# displayed formula can sit inside an indented control block.
+
+def scan_arrays(src):
+    """Array names declared by `subscript range ...` (so the front end can
+    tell an index from a name modifier)."""
+    arrays = set()
+    for line in src.split("\n"):
+        s = line.strip()
+        low = s.lower()
+        if low.startswith("subscript range"):
+            rest = s[len("subscript range"):].lstrip(": ")
+            for name in re.findall(r"[A-Za-z][A-Za-z0-9]*", rest):
+                if name.lower() in ("to", "and"):
+                    continue
+                arrays.add(name)
+    return arrays
+
+
+def expand_2d_blocks(src, arrays=None):
+    if "{{{" not in src:
+        return src
+    if _frontend is None:
+        raise RuntimeError("2-D formula blocks require frontend.py on the path")
+    if arrays is None:
+        arrays = scan_arrays(src)
+    lines = src.split("\n")
+    out = []
+    i = 0
+    while i < len(lines):
+        line = lines[i]
+        if line.strip() == "{{{":
+            indent = line[:len(line) - len(line.lstrip())]
+            block = []
+            i += 1
+            while i < len(lines) and lines[i].strip() != "}}}":
+                block.append(lines[i])
+                i += 1
+            i += 1                      # consume the closing }}}
+            linear = _frontend.linearize("\n".join(block), arrays)
+            out.append(indent + linear)
+        else:
+            out.append(line)
+            i += 1
+    return "\n".join(out)
+
+
+# --------------------------------------------------------------------------
 # Driver
 # --------------------------------------------------------------------------
 def run_source(src, input_text="", out=None):
     out = out or sys.stdout
+    src = expand_2d_blocks(src)         # linearize any displayed-formula blocks
     lines = preprocess(src)
     prog = Parser(lines).parse_program()
     interp = Interp(prog, Input(input_text), out)
@@ -1090,9 +1150,14 @@ def main():
     ap.add_argument("program")
     ap.add_argument("--input", help="file of whitespace-separated input tokens")
     ap.add_argument("--input-string", help="literal input tokens")
+    ap.add_argument("--emit-linear", action="store_true",
+                    help="print the program with 2-D formula blocks expanded, then exit")
     args = ap.parse_args()
     with open(args.program) as f:
         src = f.read()
+    if args.emit_linear:
+        sys.stdout.write(expand_2d_blocks(src))
+        return
     if args.input_string is not None:
         input_text = args.input_string
     elif args.input:

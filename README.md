@@ -56,7 +56,82 @@ python madcap.py examples/ex2_factorial.mad --input-string "5"
 python madcap.py examples/ex3_newton.mad
 python madcap.py examples/ex4_sets.mad
 python test_examples.py          # runs all four and checks the results
+
+python frontend.py               # demo of the 2-D formula front end
+python test_frontend.py          # checks the front end + end-to-end path
 ```
+
+## The two-dimensional front end (`frontend.py`)
+
+The interpreter above starts from *already-linear* markup. Real MADCAP started
+from a **two-dimensional, displayed** formula typed on a Flexowriter, and Wells's
+1963 CACM paper describes turning that into one line in three steps: **formula
+mapping** (build a 2-D map of the page), **division reduction** (parenthesize
+each numerator/denominator and replace the underscore bar with `/`, honouring the
+*length and covering* of the bars), and **script analysis** (linearize scripts
+via the internal `exp`/`ind`). `frontend.py` implements that pipeline.
+
+Its input is a plain-text stand-in for the printed page: a **grid** of lines where
+a run of `_` is a division bar, a character one row above its base is a
+superscript, and one row below is a subscript. It emits the linear markup the
+interpreter consumes, so the whole path is:
+
+```
+   2-D grid  --frontend.linearize-->  linear markup  --madcap-->  value
+```
+
+The paper's page-33 example, `φ = (R² − 1)/Aᵢ + 3a`, is entered as
+
+```
+          2
+         R - 1
+phi =    _______    + 3a
+         A
+          i
+```
+
+and linearizes to `phi = (R^2 - 1)/(A_i) + 3*a`, which evaluates correctly
+(e.g. R=5, A₃=2, a=1.5, i=3 → 16.5). Because interpretation depends on a bar's
+*covering span*, a coefficient typed to the left of a short bar becomes a
+multiplier — `a·(B+C)/D` — exactly as the paper specifies. The front end is a
+prototype: it handles nested displayed division, numeric exponents, and array
+indices, but not yet the full composed-character set, red/black colour, or the
+exponent-vs-modifier subtleties for every case.
+
+### Using 2-D formulae inside a program
+
+The front end is wired into the interpreter: a program may contain a displayed
+formula delimited by lines that are exactly `{{{` and `}}}`. The interpreter
+expands each block (division reduction + script analysis) before parsing, taking
+array names from the program's own `subscript range` declarations. The
+indentation of the `{{{` line is preserved, so a displayed formula can sit inside
+an indented control block. See `examples/ex5_displayed.mad2d`:
+
+```
+subscript range A_0 to 10
+R = 5.0
+A_3 = 2.0
+a = 1.5
+i = 3
+{{{
+          2
+         R - 1
+phi =    _______    + 3a
+         A
+          i
+}}}
+print by "phi = +xxx.xxxxx": phi
+stop 0
+```
+
+```
+python madcap.py examples/ex5_displayed.mad2d                 # -> phi = + 16.50000
+python madcap.py examples/ex5_displayed.mad2d --emit-linear   # show the expansion only
+```
+
+`--emit-linear` prints the program with every `{{{ }}}` block replaced by its
+one-line form, without running it — handy for checking how a displayed formula
+was interpreted.
 
 Input for `read:` comes from `--input FILE`, `--input-string "..."`, or
 stdin, as whitespace-separated tokens. Reading past the end of input halts
