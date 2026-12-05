@@ -63,6 +63,16 @@ all_ok &= check("appI runs: 70 Z* lines", len(rows), 70)
 all_ok &= check("appI first line", rows[0], "Zstar(1,1) = +    1101.160")
 all_ok &= check("appI last line", rows[-1], "Zstar(10,7) = +       0.785")
 
+# eos_montecarlo: the Metropolis Monte Carlo equation-of-state example. An
+# invented MADCAP program (not historical) that runs the 1953 method on a
+# scaled-down 16-disk system with the paper's middle-square RNG, using 2-D
+# displayed formulae. Deterministic (fixed seed), so the output is a
+# reproducibility guard, not a physical reproduction of the paper's Table I.
+out = run("examples/eos_montecarlo.mad").strip().splitlines()
+all_ok &= check("eos runs: 5 report lines", len(out), 5)
+all_ok &= check("eos acceptance line", out[1], "acceptance ratio     = +0.804")
+all_ok &= check("eos pressure line", out[4], "PA/NkT  (illustrative) = + 2.593")
+
 print()
 print("ALL PASS" if all_ok else "SOME FAILED")
 sys.exit(0 if all_ok else 1)
