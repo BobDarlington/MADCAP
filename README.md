@@ -97,10 +97,14 @@ phi =    _______    + 3a
 and linearizes to `phi = (R^2 - 1)/(A_i) + 3*a`, which evaluates correctly
 (e.g. R=5, A₃=2, a=1.5, i=3 → 16.5). Because interpretation depends on a bar's
 *covering span*, a coefficient typed to the left of a short bar becomes a
-multiplier — `a·(B+C)/D` — exactly as the paper specifies. The front end is a
-prototype: it handles nested displayed division, numeric exponents, and array
-indices, but not yet the full composed-character set, red/black colour, or the
-exponent-vs-modifier subtleties for every case.
+multiplier — `a·(B+C)/D` — exactly as the paper specifies. Super- and
+subscripts are read *adjacent* to their base (a script sits directly against
+the character it modifies, `x²` not `x  ²`), so several scripted terms can share
+one expression — `dxm² + dym²` linearizes to `dxm^2 + dym^2` without the `+`
+stealing the second exponent. The front end is a prototype: it handles nested
+displayed division, numeric exponents, and array indices, but not yet the full
+composed-character set, red/black colour, or the exponent-vs-modifier subtleties
+for every case.
 
 ### Using 2-D formulae inside a program
 
@@ -167,6 +171,21 @@ papers (detailed in the sections below and in `CORPUS.md`):
 
 (`fig1_as_printed.mad` and `appendixI_zfactor.mad` are faithful reference
 transcriptions, discussed in their own sections.)
+
+One further example is **not** from the papers:
+
+9. **eos_montecarlo** — an *invented* MADCAP program that renders the method of
+   Metropolis, Rosenbluth, Rosenbluth, Teller & Teller, *"Equation of State
+   Calculations by Fast Computing Machines,"* J. Chem. Phys. **21**, 1087 (1953)
+   — the paper that introduced the Metropolis algorithm, run on the Los Alamos
+   MANIAC. It does a scaled-down Metropolis Monte Carlo for 2-D rigid disks
+   (16 disks, the paper's own middle-square random numbers), and leans on the
+   2-D front end: the overlap test `ratio = (dxm² + dym²)/diam²` and the
+   pressure relation `Z = 1 + diam²·q/2` are written as displayed formulae.
+   That 1953 work predated MADCAP (1956) and ran as hand-coded MANIAC
+   instructions, so this is a demonstration, not historical code, and its
+   numbers are illustrative — not a reproduction of the paper's 224-particle
+   Table I. Run: `python madcap.py examples/eos_montecarlo.mad`.
 
 ## What is and isn't implemented
 
