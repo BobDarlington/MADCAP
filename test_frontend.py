@@ -54,6 +54,16 @@ buf = io.StringIO()
 madcap.run_source(prog2d, "", out=buf)
 all_ok &= check("inline {{{ }}} block via interpreter", buf.getvalue().strip(), "+ 16.50000")
 
+# adjacency of scripts: two superscripted terms separated by an operator must
+# each keep their own exponent. A script sits directly against its base, so the
+# '+' (blank above it) must NOT steal the second term's superscript.
+two_sup = "\n".join([
+    "       2     2",
+    "r = dxm + dym",
+])
+all_ok &= check("adjacent superscripts (no operator theft)",
+                frontend.linearize(two_sup), "r = dxm^2 + dym^2")
+
 print("\nALL PASS" if all_ok else "\nSOME FAILED")
 import sys
 sys.exit(0 if all_ok else 1)
