@@ -171,10 +171,12 @@ def collect_script(lines, r0, r1, c_from, c1):
             if ch != " ":
                 got = ch
                 break
-        if got == "" and chars:
-            break          # a blank column ends the script
-        if got:
-            chars.append(got)
+        if got == "":
+            break          # a blank column ends the script; scripts sit
+                           # directly against their base (x2, not x  2), so a
+                           # gap means this token has no script -- this stops an
+                           # operator from stealing the next term's superscript
+        chars.append(got)
     return "".join(chars).strip()
 
 
